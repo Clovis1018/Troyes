@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Mapa interactivo de Troyes, con un radio orientativo de 50 km desde el Ayuntamiento y los lugares de formación citados en el contrato marco.">
+  <title>Troyes | Lugares de formación y radio de 50 km</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root {
+      color-scheme: light;
+      --navy: #16324f;
+      --blue: #175cd3;
+      --red: #b42318;
+      --ink: #182230;
+      --muted: #667085;
+      --line: #d0d5dd;
+      --surface: #ffffff;
+      --background: #f2f4f7;
+      --soft-blue: #eff4ff;
+      --soft-red: #fef3f2;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--background);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+
+    button,
+    summary {
+      font: inherit;
+    }
+
+    button:focus-visible,
+    summary:focus-visible,
+    a:focus-visible {
+      outline: 3px solid #84adff;
+      outline-offset: 3px;
+    }
+
+    .header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 28px clamp(20px, 4vw, 56px);
+      color: #ffffff;
+      background: var(--navy);
+    }
+
+    .header h1 {
+      margin: 4px 0 8px;
+      font-size: clamp(1.65rem, 3vw, 2.35rem);
+      line-height: 1.15;
+    }
+
+    .header p {
+      max-width: 800px;
+      margin: 0;
+      color: #dce6f0;
+    }
+
+    .eyebrow {
+      font-size: 0.75rem;
+      font-weight: 750;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .country-badge {
+      flex: 0 0 auto;
+      padding: 8px 12px;
+      border: 1px solid #7f96ab;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(290px, 360px) minmax(0, 1fr);
+      gap: 18px;
+      width: min(1500px, 100%);
+      margin: 0 auto;
+      padding: 20px clamp(14px, 3vw, 36px);
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .panel {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: 0 2px 8px rgb(16 24 40 / 5%);
+    }
+
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+    }
+
+    .panel p {
+      margin: 8px 0;
+      font-size: 0.9rem;
+    }
+
+    .note {
+      color: var(--muted);
+      font-size: 0.82rem !important;
+    }
+
+    .legal-note {
+      padding: 10px 12px;
+      border-left: 4px solid var(--red);
+      border-radius: 6px;
+      color: #7a271a;
+      background: var(--soft-red);
+      font-size: 0.82rem;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 14px 0 10px;
+    }
+
+    .actions button {
+      padding: 8px 11px;
+      border: 1px solid #b2ccff;
+      border-radius: 8px;
+      color: #1849a9;
+      background: var(--soft-blue);
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .actions button:hover {
+      background: #dfe9ff;
+    }
+
+    .help {
+      color: var(--muted);
+      font-size: 0.78rem !important;
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .count-badge,
+    .distance-badge {
+      display: inline-block;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+
+    .count-badge {
+      padding: 3px 8px;
+      color: #1849a9;
+      background: var(--soft-blue);
+    }
+
+    .place-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 12px 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .place-button {
+      display: grid;
+      grid-template-columns: 30px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #e4e7ec;
+      border-radius: 10px;
+      color: var(--ink);
+      background: #ffffff;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .place-button:hover,
+    .place-button.active {
+      border-color: #84adff;
+      background: var(--soft-blue);
+    }
+
+    .place-button:disabled {
+      cursor: not-allowed;
+      opacity: 0.65;
+    }
+
+    .place-number {
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      color: #ffffff;
+      background: var(--blue);
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+
+    .place-button.reference .place-number,
+    .marker-pin.reference {
+      background: var(--red);
+    }
+
+    .place-name {
+      display: block;
+      font-size: 0.86rem;
+      font-weight: 750;
+    }
+
+    .place-address {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 400;
+    }
+
+    .distance-badge {
+      padding: 3px 7px;
+      color: #05603a;
+      background: #ecfdf3;
+    }
+
+    .sources {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .sources summary {
+      color: var(--ink);
+      font-weight: 750;
+      cursor: pointer;
+    }
+
+    .sources ul {
+      margin: 10px 0;
+      padding-left: 18px;
+    }
+
+    .sources a,
+    .footer a,
+    .popup-source {
+      color: var(--blue);
+    }
+
+    .map-wrapper {
+      position: relative;
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #dde5ec;
+      box-shadow: 0 2px 8px rgb(16 24 40 / 5%);
+    }
+
+    #map {
+      width: 100%;
+      height: max(560px, calc(100vh - 230px));
+      min-height: 560px;
+      background: #dde5ec;
+    }
+
+    .map-status {
+      position: absolute;
+      z-index: 700;
+      top: auto;
+      right: 12px;
+      bottom: 28px;
+      max-width: min(420px, calc(100% - 80px));
+      padding: 7px 10px;
+      border: 1px solid rgb(208 213 221 / 85%);
+      border-radius: 8px;
+      color: var(--ink);
+      background: rgb(255 255 255 / 94%);
+      box-shadow: 0 2px 8px rgb(16 24 40 / 12%);
+      font-size: 0.75rem;
+      pointer-events: none;
+    }
+
+    .map-error {
+      display: grid;
+      place-items: center;
+      height: 100%;
+      padding: 32px;
+      color: #7a271a;
+      background: var(--soft-red);
+      text-align: center;
+    }
+
+    .marker-shell {
+      background: transparent;
+      border: 0;
+    }
+
+    .marker-pin {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border: 3px solid #ffffff;
+      border-radius: 50% 50% 50% 8px;
+      color: #ffffff;
+      background: var(--blue);
+      box-shadow: 0 2px 7px rgb(16 24 40 / 35%);
+      font-size: 0.75rem;
+      font-weight: 800;
+      transform: rotate(-45deg);
+    }
+
+    .marker-pin,
+    .marker-number {
+      line-height: 1;
+    }
+
+    .marker-number {
+      transform: rotate(45deg);
+    }
+
+    .leaflet-popup-content-wrapper {
+      border-radius: 10px;
+    }
+
+    .leaflet-popup-content {
+      margin: 14px 16px;
+      font-family: inherit;
+      line-height: 1.45;
+    }
+
+    .popup-title {
+      margin: 0 0 5px;
+      color: var(--navy);
+      font-size: 0.95rem;
+    }
+
+    .popup-address,
+    .popup-meta {
+      margin: 5px 0;
+      font-size: 0.8rem;
+    }
+
+    .popup-meta {
+      color: var(--muted);
+    }
+
+    .popup-source {
+      display: inline-block;
+      margin-top: 5px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .footer {
+      padding: 0 clamp(20px, 4vw, 56px) 24px;
+      color: var(--muted);
+      font-size: 0.75rem;
+      text-align: center;
+    }
+
+    @media (max-width: 850px) {
+      .header {
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        display: grid;
+        grid-template-columns: 1fr;
+      }
+
+      #map {
+        height: 65vh;
+        min-height: 440px;
+      }
+
+      .map-status {
+        top: auto;
+        right: 10px;
+        bottom: 28px;
+        left: 10px;
+        max-width: none;
+        text-align: center;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .place-button {
+        grid-template-columns: 28px minmax(0, 1fr);
+      }
+
+      .distance-badge {
+        grid-column: 2;
+        justify-self: start;
+      }
+
+      .country-badge {
+        white-space: normal;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div>
+      <p class="eyebrow">Contrato marco · Lote 21 PAO</p>
+      <h1>Troyes y lugares de formación</h1>
+      <p>Localización de la ville de Troyes, radio orientativo de 50 km desde el Ayuntamiento y lugares citados como posibles sedes de clases.</p>
+    </div>
+    <span class="country-badge">Francia · Aube (10)</span>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar" aria-label="Controles y lugares citados">
+      <section class="panel">
+        <h2>Referencia del radio</h2>
+        <p><strong>Ayuntamiento de Troyes · Hôtel de Ville</strong><br>Place Alexandre Israël, 10000 Troyes</p>
+        <p class="legal-note">La expresión contractual « résidence professionnelle » es ambigua. El círculo de 50 km es una visualización de trabajo centrada en el Ayuntamiento, no una interpretación jurídica definitiva.</p>
+        <div class="actions" aria-label="Vistas del mapa">
+          <button id="show-radius" type="button">Radio 50 km</button>
+          <button id="show-places" type="button">Ver lugares</button>
+          <button id="show-france" type="button">Ver Francia</button>
+        </div>
+        <p class="help">Zoom con la rueda o los botones +/−. Desplázate arrastrando el mapa. Selecciona un lugar de la lista o un marcador para acercarte.</p>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <h2>Lugares citados</h2>
+          <span id="place-count" class="count-badge"></span>
+        </div>
+        <ol id="place-list" class="place-list"></ol>
+        <p class="note">Son posibles sedes INTRA según el CCAP 6-1 y el CCTP del lote 21; la lista contractual no es exhaustiva ni confirma disponibilidad. No se marcan los « équipements sportifs » ni los locales del titular porque el documento no identifica una dirección concreta.</p>
+      </section>
+
+      <details class="panel sources">
+        <summary>Fuentes y límites</summary>
+        <ul>
+          <li>Direcciones: CCAP 6-1 y CCTP del lote 21.</li>
+          <li>Coordenadas contrastadas con la Base Adresse Nationale, OpenStreetMap y páginas oficiales; cada marcador enlaza su fuente.</li>
+          <li>Las distancias se calculan en línea recta y son aproximadas, no distancias de desplazamiento.</li>
+          <li>Cartografía © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">colaboradores de OpenStreetMap</a>. Biblioteca <a href="https://leafletjs.com/" target="_blank" rel="noopener noreferrer">Leaflet</a>.</li>
+        </ul>
+      </details>
+    </aside>
+
+    <section class="map-wrapper" aria-label="Mapa interactivo de Troyes">
+      <div id="map" role="region" aria-label="Mapa con zoom y desplazamiento de Troyes y sus lugares de formación"></div>
+      <div id="map-status" class="map-status" role="status" aria-live="polite">Cargando el mapa…</div>
+      <noscript><p class="map-error">Activa JavaScript para utilizar el mapa interactivo. Las direcciones siguen disponibles en la lista.</p></noscript>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Visualización informativa basada en el contrato marco. No determina por sí sola el cumplimiento de la cláusula contractual de los 50 km.
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    'use strict';
+
+    const RADIUS_METERS = 50000;
+    const places = [
+      {
+        id: 'ayuntamiento',
+        name: 'Ayuntamiento de Troyes · Hôtel de Ville',
+        shortName: 'Ayuntamiento de Troyes',
+        address: 'Place Alexandre Israël, 10000 Troyes',
+        lat: 48.297390013,
+        lng: 4.0744002702,
+        reference: true,
+        note: 'Centro del círculo de 50 km y posible sede INTRA.',
+        source: 'Annuaire des entreprises · Mairie',
+        sourceUrl: 'https://recherche-entreprises.api.gouv.fr/search?q=211003744'
+      },
+      {
+        id: 'ctm',
+        name: 'Centre Technique Municipal',
+        shortName: 'Centre Technique Municipal',
+        address: '60 rue du Grand Véon, 10000 Troyes',
+        lat: 48.295677,
+        lng: 4.097858,
+        reference: false,
+        note: 'Posible sede INTRA citada en el contrato.',
+        source: 'Base Adresse Nationale · número 60',
+        sourceUrl: 'https://api-adresse.data.gouv.fr/search/?q=60%20rue%20du%20Grand%20V%C3%A9on%2010000%20Troyes'
+      },
+      {
+        id: 'petit-louvre',
+        name: 'Hôtel du Petit Louvre',
+        shortName: 'Petit Louvre',
+        address: '2 rue de la Montée Saint-Pierre, 10000 Troyes',
+        lat: 48.2991760399797,
+        lng: 4.0801460675426,
+        reference: false,
+        note: 'Posible sede INTRA citada en el contrato.',
+        source: 'Ministère de la Culture · POP',
+        sourceUrl: 'https://pop.culture.gouv.fr/notice/merimee/PA00078269'
+      },
+      {
+        id: 'audiffred',
+        name: 'Bâtiment · Espace Audiffred',
+        shortName: 'Bâtiment Audiffred',
+        address: '1 rue de la Tour, 10000 Troyes',
+        lat: 48.301562256447,
+        lng: 4.0773309778689,
+        reference: false,
+        note: 'Posible sede INTRA citada en el contrato.',
+        source: 'Ville de Troyes · Solidarités',
+        sourceUrl: 'https://solidarites.troyes.fr/acteur/125/4-centre-municipal-d-action-sociale-cmas.htm'
+      },
+      {
+        id: 'tcm',
+        name: 'Troyes Champagne Métropole',
+        shortName: 'Troyes Champagne Métropole',
+        address: '1 place Robert Galley, 10000 Troyes',
+        lat: 48.29005,
+        lng: 4.067448,
+        reference: false,
+        note: 'Posible sede INTRA citada en el contrato.',
+        source: 'Annuaire Service-Public',
+        sourceUrl: 'https://lannuaire.service-public.gouv.fr/grand-est/aube/455d4194-6c9b-4b17-89a3-f2e19132a15d'
+      },
+      {
+        id: 'espace-argence',
+        name: 'Espace Argence',
+        shortName: 'Espace Argence',
+        address: '20 bis boulevard Gambetta, 10000 Troyes',
+        lat: 48.2997769,
+        lng: 4.0730578,
+        reference: false,
+        note: 'Posible sede INTRA citada en el contrato.',
+        source: 'Aube Champagne Tourisme',
+        sourceUrl: 'https://www.aube-champagne.com/en/poi/espace-argence/'
+      }
+    ];
+
+    const REFERENCE = places[0];
+    const markers = new Map();
+    let map = null;
+    let radiusLayer = null;
+    let placesLayer = null;
+
+    function distanceMeters(a, b) {
+      const radians = degrees => degrees * Math.PI / 180;
+      const lat1 = radians(a.lat);
+      const lat2 = radians(b.lat);
+      const deltaLat = lat2 - lat1;
+      const deltaLng = radians(b.lng - a.lng);
+      const h = Math.sin(deltaLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
+      return 6371008.8 * 2 * Math.asin(Math.sqrt(h));
+    }
+
+    function formatDistance(meters) {
+      if (meters === 0) {
+        return 'Referencia';
+      }
+      if (meters < 1000) {
+        return `${Math.round(meters / 10) * 10} m`;
+      }
+      return `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
+    }
+
+    function setStatus(message) {
+      document.getElementById('map-status').textContent = message;
+    }
+
+    function showGeneralStatus() {
+      const inside = places.filter(place => place.distance <= RADIUS_METERS).length;
+      setStatus(`${inside}/${places.length} ubicaciones dentro del radio · distancias en línea recta`);
+    }
+
+    function setActivePlace(id) {
+      document.querySelectorAll('.place-button').forEach(button => {
+        const active = button.dataset.placeId === id;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    function selectPlace(id, moveMap) {
+      const place = places.find(item => item.id === id);
+      if (!place) {
+        return;
+      }
+      setActivePlace(id);
+      if (!map || !markers.has(id)) {
+        return;
+      }
+      if (moveMap) {
+        map.flyTo([place.lat, place.lng], 16, { duration: 0.8 });
+      }
+      markers.get(id).openPopup();
+      setStatus(`${place.shortName} · ${formatDistance(place.distance)} del Ayuntamiento`);
+    }
+
+    function renderPlaces() {
+      const list = document.getElementById('place-list');
+      places.forEach((place, index) => {
+        place.distance = distanceMeters(REFERENCE, place);
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `place-button${place.reference ? ' reference' : ''}`;
+        button.dataset.placeId = place.id;
+        button.setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-label', `Ver ${place.name} en el mapa`);
+        button.innerHTML = `<span class="place-number">${index + 1}</span><span><span class="place-name">${place.shortName}</span><span class="place-address">${place.address}</span></span><span class="distance-badge">${formatDistance(place.distance)}</span>`;
+        button.addEventListener('click', () => selectPlace(place.id, true));
+        item.appendChild(button);
+        list.appendChild(item);
+      });
+      document.getElementById('place-count').textContent = `${places.length} lugares`;
+    }
+
+    function popupHtml(place) {
+      const inside = place.distance <= RADIUS_METERS ? 'Dentro del radio orientativo' : 'Fuera del radio orientativo';
+      return `<h2 class="popup-title">${place.name}</h2><p class="popup-address">${place.address}</p><p class="popup-meta">${place.note}<br>${formatDistance(place.distance)} del Ayuntamiento · ${inside}</p><a class="popup-source" href="${place.sourceUrl}" target="_blank" rel="noopener noreferrer">Fuente de la coordenada: ${place.source}</a>`;
+    }
+
+    function initMap() {
+      map = L.map('map', {
+        center: [REFERENCE.lat, REFERENCE.lng],
+        zoom: 9,
+        dragging: true,
+        scrollWheelZoom: true,
+        doubleClickZoom: true,
+        touchZoom: true,
+        zoomControl: true
+      });
+
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'
+      }).addTo(map);
+
+      radiusLayer = L.circle([REFERENCE.lat, REFERENCE.lng], {
+        radius: RADIUS_METERS,
+        color: '#b42318',
+        weight: 2,
+        opacity: 0.85,
+        fillColor: '#d92d20',
+        fillOpacity: 0.08,
+        interactive: false
+      }).addTo(map);
+
+      placesLayer = L.featureGroup().addTo(map);
+      places.forEach((place, index) => {
+        const icon = L.divIcon({
+          className: 'marker-shell',
+          html: `<span class="marker-pin${place.reference ? ' reference' : ''}"><span class="marker-number">${index + 1}</span></span>`,
+          iconSize: [32, 32],
+          iconAnchor: [16, 16],
+          popupAnchor: [0, -16]
+        });
+        const marker = L.marker([place.lat, place.lng], {
+          icon,
+          title: place.name,
+          alt: `Marcador: ${place.name}`,
+          keyboard: true,
+          riseOnHover: true
+        }).addTo(placesLayer);
+        marker.bindPopup(popupHtml(place), { maxWidth: 320 });
+        marker.on('click', () => selectPlace(place.id, false));
+        markers.set(place.id, marker);
+      });
+
+      L.control.layers(null, {
+        'Radio orientativo de 50 km': radiusLayer,
+        'Lugares citados en el contrato': placesLayer
+      }, { collapsed: true }).addTo(map);
+      L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+
+      document.getElementById('show-radius').addEventListener('click', () => {
+        map.fitBounds(radiusLayer.getBounds(), { padding: [24, 24] });
+        showGeneralStatus();
+      });
+
+      document.getElementById('show-places').addEventListener('click', () => {
+        map.fitBounds(placesLayer.getBounds(), { padding: [45, 45], maxZoom: 15 });
+        showGeneralStatus();
+      });
+
+      document.getElementById('show-france').addEventListener('click', () => {
+        map.flyTo([46.603354, 1.888334], 6, { duration: 1 });
+        setStatus('Vista de Francia · selecciona « Radio 50 km » para regresar a Troyes');
+      });
+
+      map.fitBounds(radiusLayer.getBounds(), { padding: [24, 24] });
+      setActivePlace(REFERENCE.id);
+      showGeneralStatus();
+    }
+
+    renderPlaces();
+
+    try {
+      if (!window.L) {
+        throw new Error('Leaflet no está disponible');
+      }
+      initMap();
+    } catch (error) {
+      const mapElement = document.getElementById('map');
+      mapElement.classList.add('map-error');
+      mapElement.textContent = 'No se pudo cargar el mapa. Comprueba la conexión a Internet para cargar Leaflet y las teselas de OpenStreetMap. Las direcciones y fuentes siguen disponibles en el panel.';
+      setStatus('Mapa no disponible · revisa la conexión y vuelve a cargar la página');
+      document.querySelectorAll('.place-button').forEach(button => {
+        button.disabled = true;
+      });
+    }
+  </script>
+</body>
+</html>
