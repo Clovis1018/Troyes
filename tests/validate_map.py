@@ -3,6 +3,8 @@
 from html.parser import HTMLParser
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
+import base64
+import hashlib
 import re
 import subprocess
 import tempfile
@@ -66,6 +68,17 @@ required_ids = {
     "show-france",
     "toggle-radius",
     "toggle-places",
+    "place-photo-dialog",
+    "photo-dialog-kicker",
+    "photo-dialog-title",
+    "photo-dialog-close",
+    "place-photo",
+    "photo-unavailable",
+    "photo-dialog-address",
+    "photo-dialog-meta",
+    "photo-dialog-credit",
+    "photo-show-map",
+    "photo-coordinate-source",
 }
 require(required_ids <= set(audit.ids), "Missing required map controls")
 require(len(audit.scripts) == 2, "Unexpected script count")
@@ -104,6 +117,16 @@ for fragment in (
     "map.flyTo({ center: [place.lng, place.lat], zoom: 16",
     "map.flyTo({ center: [1.888334, 46.603354], zoom: 5",
     "map.on('error'",
+    "function openPlacePhoto(id)",
+    "function photoCreditHtml(place)",
+    "dialog.showModal()",
+    "image.src = place.photo.src",
+    "image.removeAttribute('src')",
+    "unavailable.hidden = false",
+    "document.getElementById('photo-dialog-close')",
+    "document.getElementById('photo-show-map')",
+    "document.addEventListener('click'",
+    "placePopup\n        .setLngLat([place.lng, place.lat])",
 ):
     require(fragment in script, f"Missing map behavior: {fragment}")
 
@@ -111,8 +134,37 @@ require("tile.openstreetmap.org" not in script, "Unexpected OpenStreetMap raster
 require("L.tileLayer" not in script, "Unexpected Leaflet tile layer")
 require("window.L" not in script, "Unexpected Leaflet global")
 
-for place_id in ("ayuntamiento", "ctm", "petit-louvre", "audiffred", "tcm", "espace-argence"):
-    require(f"id: '{place_id}'" in script, f"Missing place: {place_id}")
+place_ids = ("ayuntamiento", "ctm", "petit-louvre", "audiffred", "tcm", "espace-argence")
+place_blocks = {
+    match.group(1): match.group(2)
+    for match in re.finditer(r"\{\n        id: '([^']+)',([\s\S]*?)\n      \}", script)
+}
+require(set(place_blocks) == set(place_ids), "Expected exactly the 6 contractual places")
+
+expected_photos = {
+    "ayuntamiento": ("f1413e3fd2322486c7b4c6637a29b352ba2e42df410088e211d6068fccaf084f", "DXR", "CC BY-SA 3.0"),
+    "petit-louvre": ("fe6253ea25e5ba603e4dfed6c0634d47fbff5ffa121b67c8d98c8b49704a1bc6", "DXR", "CC BY-SA 4.0"),
+    "audiffred": ("fd23955e8d04414313027821d47ed08e05761b005b163967be9c4db9541f6806", "Valentin F.R.", "CC0 1.0"),
+    "espace-argence": ("4877f3f99c5d4e5893f25fc7e6d4504f82d11cc91786c3f79c67d6c948d8104f", "Chabe01", "CC BY-SA 4.0"),
+}
+for place_id, (expected_hash, author, license_name) in expected_photos.items():
+    block = place_blocks[place_id]
+    match = re.search(r"src: 'data:image/jpeg;base64,([A-Za-z0-9+/=]+)'", block)
+    require(match is not None, f"Missing embedded photo: {place_id}")
+    image = base64.b64decode(match.group(1), validate=True)
+    require(len(image) > 100000, f"Photo is unexpectedly small: {place_id}")
+    require(image.startswith(b"\xff\xd8") and image.endswith(b"\xff\xd9"), f"Invalid JPEG: {place_id}")
+    require(hashlib.sha256(image).hexdigest() == expected_hash, f"Unexpected photo bytes: {place_id}")
+    for fragment in (f"author: '{author}'", f"license: '{license_name}'", "sourceUrl: 'https://commons.wikimedia.org/", "alt: '"):
+        require(fragment in block, f"Missing photo attribution or alt text for {place_id}: {fragment}")
+
+for place_id in ("ctm", "tcm"):
+    require("photo: null" in place_blocks[place_id], f"Missing unavailable-photo notice: {place_id}")
+
+require(script.count("data:image/jpeg;base64,") == 4, "Expected exactly 4 embedded photos")
+require("marker.togglePopup()" not in script, "Unexpected legacy marker popup toggle")
+require(".setPopup(" not in script, "Unexpected per-marker popup binding")
+require("Fotografía no disponible con licencia libre verificable" in HTML, "Missing unavailable-photo explanation")
 
 for address in (
     "60 rue du Grand Véon",
@@ -135,6 +187,6 @@ require(all(distance <= 50000 for distance in distances), "A marker is outside t
 require(abs(distances[1] - 1745.7) < 1, "Unexpected CTM distance")
 
 print(
-    f"PASS: HTML controls, JavaScript syntax and 6 coordinate pairs validated; "
-    f"maximum marker distance {max(distances):.1f} m"
+    f"PASS: HTML controls, JavaScript syntax, 6 coordinate pairs, 4 verified embedded photos "
+    f"and 2 unavailable-photo notices validated; maximum marker distance {max(distances):.1f} m"
 )
