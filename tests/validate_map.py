@@ -64,15 +64,19 @@ required_ids = {
     "show-radius",
     "show-places",
     "show-france",
+    "toggle-radius",
+    "toggle-places",
 }
 require(required_ids <= set(audit.ids), "Missing required map controls")
 require(len(audit.scripts) == 2, "Unexpected script count")
 external_scripts = [script for script in audit.scripts if script.get("src")]
 require(len(external_scripts) == 1, "Expected one external script")
 require(external_scripts[0].get("integrity"), "Missing script SRI hash")
-leaflet_styles = [link for link in audit.links if "leaflet" in link.get("href", "")]
-require(len(leaflet_styles) == 1, "Expected one Leaflet stylesheet")
-require(leaflet_styles[0].get("integrity"), "Missing stylesheet SRI hash")
+require("maplibre-gl@5.24.2" in external_scripts[0].get("src", ""), "Unexpected MapLibre version")
+maplibre_styles = [link for link in audit.links if "maplibre-gl" in link.get("href", "")]
+require(len(maplibre_styles) == 1, "Expected one MapLibre stylesheet")
+require(maplibre_styles[0].get("integrity"), "Missing stylesheet SRI hash")
+require("leaflet" not in HTML.lower(), "Unexpected Leaflet dependency")
 
 styles = re.findall(r"<style>([\s\S]*?)</style>", HTML)
 require(len(styles) == 1, "Expected one inline stylesheet")
@@ -89,15 +93,23 @@ with tempfile.TemporaryDirectory() as directory:
 
 for fragment in (
     "const RADIUS_METERS = 50000;",
-    "radius: RADIUS_METERS",
-    "L.circle([REFERENCE.lat, REFERENCE.lng]",
-    "map.flyTo([place.lat, place.lng], 16",
-    "map.flyTo([46.603354, 1.888334], 6",
-    "L.control.layers",
-    "L.control.scale",
-    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';",
+    "circleFeature(REFERENCE, RADIUS_METERS)",
+    "new maplibregl.Map({",
+    "new maplibregl.NavigationControl",
+    "new maplibregl.ScaleControl",
+    "new maplibregl.AttributionControl",
+    "map.addSource('radius', { type: 'geojson', data: radius })",
+    "map.fitBounds(radiusBounds",
+    "map.flyTo({ center: [place.lng, place.lat], zoom: 16",
+    "map.flyTo({ center: [1.888334, 46.603354], zoom: 5",
+    "map.on('error'",
 ):
     require(fragment in script, f"Missing map behavior: {fragment}")
+
+require("tile.openstreetmap.org" not in script, "Unexpected OpenStreetMap raster tiles")
+require("L.tileLayer" not in script, "Unexpected Leaflet tile layer")
+require("window.L" not in script, "Unexpected Leaflet global")
 
 for place_id in ("ayuntamiento", "ctm", "petit-louvre", "audiffred", "tcm", "espace-argence"):
     require(f"id: '{place_id}'" in script, f"Missing place: {place_id}")

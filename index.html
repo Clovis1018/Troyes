@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Mapa interactivo de Troyes, con un radio orientativo de 50 km desde el Ayuntamiento y los lugares de formación citados en el contrato marco.">
   <title>Troyes | Lugares de formación y radio de 50 km</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha256-qx5w1Z7EBGW65+cDDaLzzPKBM/1QLmK9WY7vut/XpzI=" crossorigin="">
   <style>
     :root {
       color-scheme: light;
@@ -152,6 +152,28 @@
 
     .actions button:hover {
       background: #dfe9ff;
+    }
+
+    .layer-toggles {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin: 12px 0;
+      font-size: 0.82rem;
+    }
+
+    .layer-toggles label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .layer-toggles input {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: var(--blue);
     }
 
     .help {
@@ -320,8 +342,10 @@
     }
 
     .marker-shell {
+      padding: 0;
       background: transparent;
       border: 0;
+      cursor: pointer;
     }
 
     .marker-pin {
@@ -348,14 +372,19 @@
       transform: rotate(45deg);
     }
 
-    .leaflet-popup-content-wrapper {
+    .maplibregl-popup-content-wrapper {
       border-radius: 10px;
     }
 
-    .leaflet-popup-content {
+    .maplibregl-popup-content {
       margin: 14px 16px;
       font-family: inherit;
       line-height: 1.45;
+    }
+
+    .maplibregl-ctrl-attrib,
+    .maplibregl-ctrl-scale {
+      font-family: inherit;
     }
 
     .popup-title {
@@ -455,6 +484,10 @@
           <button id="show-places" type="button">Ver lugares</button>
           <button id="show-france" type="button">Ver Francia</button>
         </div>
+        <div class="layer-toggles" aria-label="Capas del mapa">
+          <label><input id="toggle-radius" type="checkbox" checked> Radio orientativo de 50 km</label>
+          <label><input id="toggle-places" type="checkbox" checked> Lugares citados en el contrato</label>
+        </div>
         <p class="help">Zoom con la rueda o los botones +/−. Desplázate arrastrando el mapa. Selecciona un lugar de la lista o un marcador para acercarte.</p>
       </section>
 
@@ -473,7 +506,7 @@
           <li>Direcciones: CCAP 6-1 y CCTP del lote 21.</li>
           <li>Coordenadas contrastadas con la Base Adresse Nationale, OpenStreetMap y páginas oficiales; cada marcador enlaza su fuente.</li>
           <li>Las distancias se calculan en línea recta y son aproximadas, no distancias de desplazamiento.</li>
-          <li>Cartografía © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">colaboradores de OpenStreetMap</a>. Biblioteca <a href="https://leafletjs.com/" target="_blank" rel="noopener noreferrer">Leaflet</a>.</li>
+          <li>Cartografía de <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>, © <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a> y datos de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>. Biblioteca <a href="https://maplibre.org/" target="_blank" rel="noopener noreferrer">MapLibre GL JS</a>.</li>
         </ul>
       </details>
     </aside>
@@ -489,7 +522,7 @@
     Visualización informativa basada en el contrato marco. No determina por sí sola el cumplimiento de la cláusula contractual de los 50 km.
   </footer>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha256-6ZgdNFWrBbxJPxG37BYUjURFM1ci3B9I7/uKvM+Jbbk=" crossorigin=""></script>
   <script>
     'use strict';
 
@@ -570,10 +603,12 @@
     ];
 
     const REFERENCE = places[0];
+    const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+    const ATTRIBUTION = '<a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a> · <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>';
     const markers = new Map();
     let map = null;
-    let radiusLayer = null;
-    let placesLayer = null;
+    let radiusBounds = null;
+    let tileErrorShown = false;
 
     function distanceMeters(a, b) {
       const radians = degrees => degrees * Math.PI / 180;
@@ -622,9 +657,12 @@
         return;
       }
       if (moveMap) {
-        map.flyTo([place.lat, place.lng], 16, { duration: 0.8 });
+        map.flyTo({ center: [place.lng, place.lat], zoom: 16, duration: 800 });
       }
-      markers.get(id).openPopup();
+      const marker = markers.get(id);
+      if (!marker.getPopup().isOpen()) {
+        marker.togglePopup();
+      }
       setStatus(`${place.shortName} · ${formatDistance(place.distance)} del Ayuntamiento`);
     }
 
@@ -652,90 +690,165 @@
       return `<h2 class="popup-title">${place.name}</h2><p class="popup-address">${place.address}</p><p class="popup-meta">${place.note}<br>${formatDistance(place.distance)} del Ayuntamiento · ${inside}</p><a class="popup-source" href="${place.sourceUrl}" target="_blank" rel="noopener noreferrer">Fuente de la coordenada: ${place.source}</a>`;
     }
 
+    function circleFeature(origin, radius) {
+      const coordinates = [];
+      const steps = 128;
+      const angularDistance = radius / 6371008.8;
+      const lat1 = origin.lat * Math.PI / 180;
+      const lon1 = origin.lng * Math.PI / 180;
+      for (let index = 0; index <= steps; index += 1) {
+        const bearing = index / steps * 2 * Math.PI;
+        const lat2 = Math.asin(
+          Math.sin(lat1) * Math.cos(angularDistance) +
+          Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(bearing)
+        );
+        const lon2 = lon1 + Math.atan2(
+          Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(lat1),
+          Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2)
+        );
+        coordinates.push([lon2 * 180 / Math.PI, lat2 * 180 / Math.PI]);
+      }
+      return {
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Polygon', coordinates: [coordinates] }
+      };
+    }
+
+    function markerElement(place, index) {
+      const element = document.createElement('button');
+      element.type = 'button';
+      element.className = 'marker-shell';
+      element.setAttribute('aria-label', `Ver ${place.name} en el mapa`);
+      element.innerHTML = `<span class="marker-pin${place.reference ? ' reference' : ''}"><span class="marker-number">${index + 1}</span></span>`;
+      return element;
+    }
+
+    function setRadiusVisibility(visible) {
+      if (!map) {
+        return;
+      }
+      ['radius-fill', 'radius-line'].forEach(id => {
+        if (map.getLayer(id)) {
+          map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+        }
+      });
+    }
+
+    function setPlacesVisibility(visible) {
+      markers.forEach(marker => {
+        marker.getElement().style.display = visible ? '' : 'none';
+      });
+    }
+
+    function placesBounds() {
+      const bounds = new maplibregl.LngLatBounds();
+      places.forEach(place => bounds.extend([place.lng, place.lat]));
+      return bounds;
+    }
+
     function initMap() {
-      map = L.map('map', {
-        center: [REFERENCE.lat, REFERENCE.lng],
-        zoom: 9,
-        dragging: true,
-        scrollWheelZoom: true,
+      const radius = circleFeature(REFERENCE, RADIUS_METERS);
+      radiusBounds = new maplibregl.LngLatBounds();
+      radius.geometry.coordinates[0].forEach(coordinate => radiusBounds.extend(coordinate));
+
+      map = new maplibregl.Map({
+        container: 'map',
+        style: MAP_STYLE,
+        center: [REFERENCE.lng, REFERENCE.lat],
+        zoom: 8,
+        attributionControl: false,
+        dragPan: true,
+        scrollZoom: true,
         doubleClickZoom: true,
-        touchZoom: true,
-        zoomControl: true
+        touchZoomRotate: true,
+        keyboard: true
       });
 
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'
-      }).addTo(map);
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
+      map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-left');
+      map.addControl(new maplibregl.AttributionControl({
+        compact: true,
+        customAttribution: ATTRIBUTION
+      }), 'bottom-right');
 
-      radiusLayer = L.circle([REFERENCE.lat, REFERENCE.lng], {
-        radius: RADIUS_METERS,
-        color: '#b42318',
-        weight: 2,
-        opacity: 0.85,
-        fillColor: '#d92d20',
-        fillOpacity: 0.08,
-        interactive: false
-      }).addTo(map);
-
-      placesLayer = L.featureGroup().addTo(map);
       places.forEach((place, index) => {
-        const icon = L.divIcon({
-          className: 'marker-shell',
-          html: `<span class="marker-pin${place.reference ? ' reference' : ''}"><span class="marker-number">${index + 1}</span></span>`,
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
-          popupAnchor: [0, -16]
-        });
-        const marker = L.marker([place.lat, place.lng], {
-          icon,
-          title: place.name,
-          alt: `Marcador: ${place.name}`,
-          keyboard: true,
-          riseOnHover: true
-        }).addTo(placesLayer);
-        marker.bindPopup(popupHtml(place), { maxWidth: 320 });
-        marker.on('click', () => selectPlace(place.id, false));
+        const popup = new maplibregl.Popup({ maxWidth: '320px' }).setHTML(popupHtml(place));
+        const marker = new maplibregl.Marker({
+          element: markerElement(place, index),
+          anchor: 'center'
+        })
+          .setLngLat([place.lng, place.lat])
+          .setPopup(popup)
+          .addTo(map);
+        marker.getElement().addEventListener('click', () => selectPlace(place.id, false));
         markers.set(place.id, marker);
       });
 
-      L.control.layers(null, {
-        'Radio orientativo de 50 km': radiusLayer,
-        'Lugares citados en el contrato': placesLayer
-      }, { collapsed: true }).addTo(map);
-      L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+      map.on('error', () => {
+        if (!tileErrorShown) {
+          tileErrorShown = true;
+          setStatus('Algunas teselas de OpenFreeMap no han podido cargarse. Los marcadores y controles siguen disponibles.');
+        }
+      });
+
+      map.on('load', () => {
+        map.addSource('radius', { type: 'geojson', data: radius });
+        map.addLayer({
+          id: 'radius-fill',
+          type: 'fill',
+          source: 'radius',
+          paint: { 'fill-color': '#d92d20', 'fill-opacity': 0.08 }
+        });
+        map.addLayer({
+          id: 'radius-line',
+          type: 'line',
+          source: 'radius',
+          paint: { 'line-color': '#b42318', 'line-width': 2, 'line-opacity': 0.85 }
+        });
+
+        setRadiusVisibility(document.getElementById('toggle-radius').checked);
+        setPlacesVisibility(document.getElementById('toggle-places').checked);
+        map.fitBounds(radiusBounds, { padding: 24, duration: 0 });
+        setActivePlace(REFERENCE.id);
+        showGeneralStatus();
+      });
 
       document.getElementById('show-radius').addEventListener('click', () => {
-        map.fitBounds(radiusLayer.getBounds(), { padding: [24, 24] });
+        map.fitBounds(radiusBounds, { padding: 24, duration: 0 });
         showGeneralStatus();
       });
 
       document.getElementById('show-places').addEventListener('click', () => {
-        map.fitBounds(placesLayer.getBounds(), { padding: [45, 45], maxZoom: 15 });
+        map.fitBounds(placesBounds(), { padding: 45, maxZoom: 15, duration: 0 });
         showGeneralStatus();
       });
 
       document.getElementById('show-france').addEventListener('click', () => {
-        map.flyTo([46.603354, 1.888334], 6, { duration: 1 });
+        map.flyTo({ center: [1.888334, 46.603354], zoom: 5, duration: 1000 });
         setStatus('Vista de Francia · selecciona « Radio 50 km » para regresar a Troyes');
       });
 
-      map.fitBounds(radiusLayer.getBounds(), { padding: [24, 24] });
-      setActivePlace(REFERENCE.id);
-      showGeneralStatus();
+      document.getElementById('toggle-radius').addEventListener('change', event => {
+        setRadiusVisibility(event.target.checked);
+      });
+
+      document.getElementById('toggle-places').addEventListener('change', event => {
+        setPlacesVisibility(event.target.checked);
+      });
     }
 
     renderPlaces();
 
     try {
-      if (!window.L) {
-        throw new Error('Leaflet no está disponible');
+      if (!window.maplibregl) {
+        throw new Error('MapLibre GL JS no está disponible');
       }
       initMap();
     } catch (error) {
       const mapElement = document.getElementById('map');
       mapElement.classList.add('map-error');
-      mapElement.textContent = 'No se pudo cargar el mapa. Comprueba la conexión a Internet para cargar Leaflet y las teselas de OpenStreetMap. Las direcciones y fuentes siguen disponibles en el panel.';
+      mapElement.textContent = 'No se pudo cargar el mapa. Comprueba la conexión a Internet para cargar MapLibre GL JS y los recursos de OpenFreeMap. Las direcciones y fuentes siguen disponibles en el panel.';
       setStatus('Mapa no disponible · revisa la conexión y vuelve a cargar la página');
       document.querySelectorAll('.place-button').forEach(button => {
         button.disabled = true;

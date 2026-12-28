@@ -11,7 +11,7 @@ Abre `index.html` en un navegador. La página permite:
 - acercarse a cada ubicación desde la lista o desde su marcador;
 - consultar la dirección, la distancia aproximada al Ayuntamiento y la fuente de cada coordenada.
 
-Requiere conexión a Internet para cargar Leaflet desde `unpkg.com` y las teselas de OpenStreetMap.
+Requiere conexión a Internet para cargar MapLibre GL JS desde `unpkg.com` y el estilo, las teselas vectoriales, las fuentes y los sprites de OpenFreeMap. No utiliza los servidores raster de `tile.openstreetmap.org`, que pueden rechazar las solicitudes realizadas desde archivos locales sin `Referer`.
 
 ## Validación
 
