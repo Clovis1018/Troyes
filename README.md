@@ -13,6 +13,10 @@ Abre `index.html` en un navegador. La página permite:
 
 Requiere conexión a Internet para cargar Leaflet desde `unpkg.com` y las teselas de OpenStreetMap.
 
+## Validación
+
+Ejecuta `python3 tests/validate_map.py` para comprobar el HTML, la sintaxis JavaScript, los controles, las direcciones y las coordenadas. El workflow `.github/workflows/validate.yml` ejecuta la misma validación en las pull requests, en los pushes a `main` y manualmente.
+
 ## Alcance
 
 El círculo toma como referencia el Ayuntamiento de Troyes. La expresión contractual « résidence professionnelle » es ambigua, por lo que la visualización no constituye una interpretación jurídica definitiva. Los lugares marcados son posibles sedes INTRA citadas en el CCAP 6-1 y en el CCTP del lote 21; su inclusión no confirma disponibilidad.
