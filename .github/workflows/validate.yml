@@ -23,3 +23,5 @@ jobs:
           node-version: 22
       - name: Validate map
         run: python3 tests/validate_map.py
+      - name: Validate table exports
+        run: python3 tests/validate_exports.py
